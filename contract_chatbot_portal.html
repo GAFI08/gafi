@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>경기도농수산진흥원 계약 챗봇</title>
+  <style>
+    :root {
+      --primary: #0a66c2;
+      --bg: #f7f9fc;
+      --text: #222;
+      --muted: #6b7280;
+      --card: #ffffff;
+      --border: #e5e7eb;
+    }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, 'Noto Sans KR', Helvetica, Arial, sans-serif;
+    }
+    .wrap {
+      max-width: 920px; margin: 24px auto; padding: 0 16px;
+    }
+    header {
+      display: flex; align-items: center; gap: 12px; margin-bottom: 12px;
+    }
+    header img { height: 40px; }
+    h1 { font-size: 22px; margin: 0; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+    }
+    .chat {
+      height: 480px; overflow: auto; padding: 16px; scroll-behavior: smooth;
+    }
+    .msg { display: flex; gap: 10px; margin: 14px 0; }
+    .avatar { width: 28px; height: 28px; border-radius: 50%; display:flex; align-items:center; justify-content:center; font-size: 16px; }
+    .user .avatar { background: #e9f2ff; color: var(--primary); }
+    .bot .avatar { background: #eef2ff; color: #4b5563; }
+    .bubble { flex: 1; background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; white-space: pre-wrap; }
+    .user .bubble { background: #f8fbff; }
+
+    .inputbar { display: flex; gap: 8px; padding: 12px; border-top: 1px solid var(--border); }
+    .inputbar input[type="text"] {
+      flex: 1; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px;
+      font-size: 15px; outline: none;
+    }
+    .inputbar button {
+      background: var(--primary); color: #fff; border: none; border-radius: 10px; padding: 10px 16px; font-weight: 600; cursor: pointer;
+    }
+    .inputbar button:disabled { opacity: .6; cursor: not-allowed; }
+
+    .disclaimer { font-size: 12px; color: var(--muted); padding: 10px 14px; border-top: 1px dashed var(--border); }
+
+    .status { font-size: 12px; color: var(--muted); padding: 6px 14px; }
+
+    .helper {
+      font-size: 13px; color: var(--muted); padding: 12px 14px; border-bottom: 1px dashed var(--border);
+    }
+    .helper code { background: #f3f4f6; padding: 2px 6px; border-radius: 6px; }
+
+    @media (max-width: 640px) {
+      .chat { height: 60vh; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>경기도농수산진흥원 계약 챗봇</h1>
+    </header>
+
+    <div class="card">
+      <div class="helper">
+        아래 입력창에 <b>계약 관련 질문</b>을 입력하세요. 챗봇은 <b>업로드된 문서의 원문만 인용</b>하고, 마지막에 <b>문서 제목과 정확한 PDF 페이지 번호</b>를 표기합니다.<br/>
+        예: <code>수의계약 가능 기준은?</code>
+      </div>
+      <div id="chat" class="chat" aria-live="polite"></div>
+      <div class="status" id="status"></div>
+      <div class="inputbar">
+        <input id="inp" type="text" placeholder="질문을 입력하세요 (민감정보 입력 금지)" />
+        <button id="send">전송</button>
+      </div>
+      <div class="disclaimer">
+        * 계약챗봇은 베타 버전으로 간혹 잘못된 정보(Hallucination)가 발생할 수 있습니다.<br/>
+        할루시네이션은 거대언어모델(LLM) 챗GPT의 잠재적 특성입니다.<br/>
+        반드시 문서를 직접 확인하시기 바랍니다.*
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_ENDPOINT = 'https://your-server-domain/chat'; // 실제 챗봇 API 주소로 변경
+    const API_KEY = ''; // 필요 시 인증 토큰
+
+    const chatEl = document.getElementById('chat');
+    const statusEl = document.getElementById('status');
+    const inpEl = document.getElementById('inp');
+    const sendBtn = document.getElementById('send');
+
+    function append(role, text) {
+      const msg = document.createElement('div');
+      msg.className = 'msg ' + role;
+      const avatar = document.createElement('div');
+      avatar.className = 'avatar';
+      avatar.textContent = role === 'user' ? '👤' : '🤖';
+      const bubble = document.createElement('div');
+      bubble.className = 'bubble';
+      bubble.textContent = text;
+      msg.appendChild(avatar);
+      msg.appendChild(bubble);
+      chatEl.appendChild(msg);
+      chatEl.scrollTop = chatEl.scrollHeight;
+    }
+
+    function setLoading(isLoading) {
+      sendBtn.disabled = isLoading;
+      statusEl.textContent = isLoading ? '응답을 생성하고 있습니다…' : '';
+    }
+
+    async function sendMessage() {
+      const text = inpEl.value.trim();
+      if (!text) return;
+      append('user', text);
+      inpEl.value = '';
+      setLoading(true);
+      try {
+        const res = await fetch(API_ENDPOINT, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(API_KEY ? { 'Authorization': 'Bearer ' + API_KEY } : {})
+          },
+          body: JSON.stringify({ message: text })
+        });
+        if (!res.ok) throw new Error('네트워크 오류: ' + res.status);
+        const data = await res.json();
+        const reply = data.reply || '문서에서 해당 내용을 찾지 못했습니다.';
+        append('bot', reply);
+      } catch (e) {
+        append('bot', '오류가 발생했습니다. 잠시 후 다시 시도해 주세요.
+' + String(e));
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    sendBtn.addEventListener('click', sendMessage);
+    inpEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') sendMessage();
+    });
+
+    append('bot', '안녕하세요. 업로드된 계약 관련 문서의 원문만을 인용하여 답변합니다. 질문을 입력해 주세요.');
+  </script>
+</body>
+</html>
